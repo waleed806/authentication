@@ -83,6 +83,9 @@ All routes are prefixed with `/api/auth`.
 | `POST` | `/verify` | Bearer token | — | Verifies user email using the token sent via email |
 | `POST` | `/login` | Public | 5 / 15 min | Authenticates user, creates session, sends login alert email, sets auth cookies |
 | `POST` | `/refresh-token` | Refresh cookie | 20 / 15 min | Rotates refresh token and issues a new access token |
+| `POST` | `/forget-password` | Public | — | Generates a 6-digit OTP (10 min expiry), hashes it, and emails it |
+| `POST` | `/validate-otp` | Public | — | Verifies the OTP against the stored hash and marks OTP as verified |
+| `POST` | `/change-password` | OTP verified | — | Updates password after OTP verification and clears active sessions |
 | `POST` | `/logout` | Authenticated | — | Deletes active session and clears auth cookies |
 | `GET` | `/home` | Authenticated | — | Sample protected route |
 
@@ -113,6 +116,33 @@ Authorization: Bearer <email_verification_token>
 }
 ```
 
+**Forget Password** — `POST /api/auth/forget-password`
+
+```json
+{
+  "email": "waleed@example.com"
+}
+```
+
+**Validate OTP** — `POST /api/auth/validate-otp`
+
+```json
+{
+  "email": "waleed@example.com",
+  "otp": "482910"
+}
+```
+
+**Change Password** — `POST /api/auth/change-password`
+
+```json
+{
+  "email": "waleed@example.com",
+  "newPassword": "newpassword123",
+  "confirmPassword": "newpassword123"
+}
+```
+
 ## How Auth & Sessions Work
 
 - **Passwords** are hashed before saving via a Mongoose `pre('save')` hook and excluded from queries by default (`select: false`).
@@ -120,4 +150,5 @@ Authorization: Bearer <email_verification_token>
 - **Refresh tokens** expire in `15d`, are stored in an `httpOnly` cookie (`refresh_token`), and are hashed with `bcrypt` in the `session` collection alongside the client's `user_agent`, `ip_address`, and `login_at`.
 - **Login alerts:** On successful login, an email notice with the device (`user-agent`), IP address, and UTC timestamp is sent via `login_notice.js` (email delivery errors are logged without blocking login).
 - **Token rotation:** Calling `/refresh-token` validates the cookie against the stored session hash and issues a new pair of tokens. If a token mismatch is detected, the session is deleted immediately.
+- **Password reset (OTP):** `/forget-password` generates a cryptographically secure 6-digit OTP (`crypto.randomInt`), hashes it with `bcrypt`, stores it with a 10-minute expiry (`otpExpires`), and emails it via `send_otp.js`. `/validate-otp` verifies the OTP and sets `isOtpVerified = true`, allowing `/change-password` to update the password and invalidate all existing sessions.
 - **Production error handling:** Detailed `error.message` fields on `500` responses are only included when `NODE_ENV=development`.
