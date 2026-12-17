@@ -1,5 +1,5 @@
 import express from 'express'
-import { register, email_verification, login, logout, refresh_token } from '../controllers/auth.js'
+import { register, email_verification, login, logout, refresh_token, forget_password, validate_otp, change_password } from '../controllers/auth.js'
 import input_validation, { login_validation } from '../middleware/input_validation.js'
 import authenticate_user from '../middleware/auth_middleware.js'
 import { registerLimiter, loginLimiter, refreshLimiter } from '../middleware/rate_limiter.js'
@@ -21,5 +21,8 @@ router.route('/login')
 
 router.post('/logout', authenticate_user, logout)
 router.post('/refresh-token', refreshLimiter, refresh_token)
+router.post('/forget-password', forget_password)
+router.post('/validate-otp', validate_otp)
+router.post('/change-password', change_password)
 
 export default router

@@ -35,6 +35,23 @@ const UserSchema = new mongoose.Schema({
     isLoggedin: {
         type: Boolean,
         default: false
+    },
+
+    otp: {
+        type: String,
+        default: null,
+        select: false
+    },
+
+    otpExpires: {
+        type: Date,
+        default: null,
+        select: false
+    },
+
+    isOtpVerified: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true });
 

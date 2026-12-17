@@ -6,6 +6,8 @@ import dotenv from 'dotenv'
 import bcrypt from "bcryptjs"
 import session from '../models/session_schema.js'
 import { login_notice } from '../services/login_notice.js'
+import { send_otp } from '../services/send_otp.js'
+import crypto from 'node:crypto'
 
 dotenv.config()
 
@@ -59,7 +61,7 @@ export async function register(request, response) {
     }
 }
 
-export const email_verification = async (request, response) => {
+export async function email_verification(request, response) {
     try {
         const authHeader = request.headers.authorization;
 
@@ -318,6 +320,160 @@ export async function refresh_token(request, response) {
                 success: true,
                 message: 'Token refreshed successfully'
             })
+    } catch (error) {
+        console.error(error);
+        return response.status(500).json({
+            success: false,
+            message: 'Internal server error',
+            ...(process.env.NODE_ENV === "development" && { error: error.message })
+        });
+    }
+}
+
+export async function forget_password(request, response) {
+    try {
+        const { email } = request.body
+        if (!email) {
+            return response.status(400).json({
+                success: false,
+                message: "Email is required"
+            });
+        }
+
+        const user = await UserModel.findOne({ email })
+        if (!user) {
+            return response.status(404).json({
+                success: false,
+                message: "user not found"
+            });
+        }
+
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        user.otp = await bcrypt.hash(otp, 10);
+        user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+        user.isOtpVerified = false;
+        await user.save();
+
+        await send_otp(otp, user.email, user.username);
+
+        return response.status(200).json({
+            success: true,
+            message: "OTP sent to your email"
+        });
+    } catch (error) {
+        console.error(error);
+        return response.status(500).json({
+            success: false,
+            message: 'Internal server error',
+            ...(process.env.NODE_ENV === "development" && { error: error.message })
+        });
+    }
+}
+
+export async function validate_otp(request, response) {
+    try {
+
+        const { email, otp } = request.body;
+        if (!otp) {
+            return response.status(400).json({
+                success: false,
+                message: "OTP is required"
+            });
+        }
+
+        const user = await UserModel.findOne({ email }).select('+otp +otpExpires');
+        if (!user) {
+            return response.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        if (!user.otp || !user.otpExpires || user.otpExpires < new Date()) {
+            return response.status(400).json({
+                success: false,
+                message: "OTP is invalid or has expired"
+            });
+        }
+
+        const isOtpValid = await bcrypt.compare(String(otp), user.otp);
+        if (!isOtpValid) {
+            return response.status(400).json({
+                success: false,
+                message: "Invalid OTP"
+            });
+        }
+
+        user.otp = null;
+        user.otpExpires = null;
+        user.isOtpVerified = true;
+        await user.save();
+
+        return response.status(200).json({
+            success: true,
+            message: "OTP verified successfully"
+        });
+
+
+    } catch (error) {
+        console.error(error);
+        return response.status(500).json({
+            success: false,
+            message: 'Internal server error',
+            ...(process.env.NODE_ENV === "development" && { error: error.message })
+        });
+    }
+}
+
+export async function change_password(request, response) {
+    try {
+        const { email, newPassword, confirmPassword } = request.body;
+        if (!email || !newPassword) {
+            return response.status(400).json({
+                success: false,
+                message: "Email and new password are required"
+            });
+        }
+
+        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+            return response.status(400).json({
+                success: false,
+                message: "Passwords do not match"
+            });
+        }
+
+        if (newPassword.length < 6) {
+            return response.status(400).json({
+                success: false,
+                message: "Password must be at least 6 characters long"
+            });
+        }
+
+        const user = await UserModel.findOne({ email });
+        if (!user) {
+            return response.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        if (!user.isOtpVerified) {
+            return response.status(403).json({
+                success: false,
+                message: "Please verify your OTP before changing password"
+            });
+        }
+
+        user.password = newPassword;
+        user.isOtpVerified = false;
+        await user.save();
+
+        await session.deleteMany({ user_id: user._id });
+
+        return response.status(200).json({
+            success: true,
+            message: "Password changed successfully"
+        });
     } catch (error) {
         console.error(error);
         return response.status(500).json({

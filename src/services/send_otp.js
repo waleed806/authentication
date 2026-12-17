@@ -4,7 +4,7 @@ dotenv.config()
 
 
 
-export async function send_email(otp, email, username) {
+export async function send_otp(otp, email, username) {
     const transporter = nodemailer.createTransport({
         service: "gmail",
         auth: {
