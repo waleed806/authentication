@@ -428,14 +428,14 @@ export async function validate_otp(request, response) {
 export async function change_password(request, response) {
     try {
         const { email, newPassword, confirmPassword } = request.body;
-        if (!email || !newPassword) {
+        if (!email || !newPassword || !confirmPassword) {
             return response.status(400).json({
                 success: false,
-                message: "Email and new password are required"
+                message: "Email, new password, and confirm password are required"
             });
         }
 
-        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+        if (newPassword !== confirmPassword) {
             return response.status(400).json({
                 success: false,
                 message: "Passwords do not match"
